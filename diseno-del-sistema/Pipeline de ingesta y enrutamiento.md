@@ -45,12 +45,27 @@ cuadra con los campos que se mencionan.
    (una nota de máster, una descripción ampliada) nunca se reemplaza — el pipeline solo
    añade líneas de historial y actualiza campos de frontmatter que le pertenecen a él.
 
+## Resumen de sesión: resuelto para el paso 5 (Tema #7)
+
+La pregunta de "dijo el máster" vs. "dijo un jugador" para el paso 5 (`## Resumen` de la
+Partida) está resuelta para el caso con diarización: el usuario elige a mano, por trabajo de
+transcripción, cuál hablante (`SPEAKER_00`, `SPEAKER_01`, …) es el máster — sin detección
+automática. Ese hablante se trata como la única fuente de verdad y su contenido, filtrado del
+raw, es lo único que se le pasa a Claude Code (scripteado/headless, no vía API) para generar
+el resumen. Si el trabajo no tiene diarización, el resumen se genera igual con el texto
+completo, sin esa garantía — comportamiento aceptado, no bloqueante.
+
+El resultado **no es un resumen comprimido**: es un recopilado de lore que conserva nombres
+propios, lugares, facciones, objetos, eventos y decisiones — pensado como insumo para los
+pasos 3-4 de esta misma pieza (detección/enrutamiento de entidades) el día que existan, no
+como un texto corto para "ponerse al día". Implementado en [[Orquestador y subida de
+audios]] — ver ese documento para el detalle del flujo y de qué queda fuera.
+
+Esto resuelve el paso 5 de esta pieza (escritura del `## Resumen`), no los pasos 3-4
+(detección/enrutamiento de entidades), que siguen sin implementación real.
+
 ## Decisiones que este documento deja abiertas
 
-- **Diarización**: si el transcriptor elegido no separa hablantes, ¿el resumen distingue
-  "dijo el máster" de "dijo un jugador"? Afecta directamente qué puede ir en `## Notas del
-  máster` sin arriesgar a filtrar información de jugador ahí. Sin resolver — candidata a
-  tarea de `Investigación`.
 - **Frecuencia de ingesta**: ¿se procesa la transcripción completa al final de la sesión, o
   en fragmentos durante la sesión? El paso 3 asume "completa, al final" por ahora; procesar
   en vivo cambiaría el paso 4 (contexto incompleto al decidir si algo es ambiguo).

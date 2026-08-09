@@ -81,6 +81,91 @@ línea con una etiqueta genérica de voz (`SPEAKER_00`, `SPEAKER_01`, …) — v
 mecanismo en `Pipeline de transcripción.md`, sección "Diarización de hablantes". Si lo deja
 vacío, la subida y transcripción funcionan exactamente igual que antes de esta pieza.
 
+## Resumen de partida por hablante máster (Tema #7)
+
+Una vez un trabajo termina (`status = Listo`), su fila muestra un selector con los hablantes
+que la diarización encontró en el raw (vacío si el trabajo no pidió diarización) y un botón
+para generar el resumen de la sesión. El usuario elige a mano cuál hablante es el máster —
+sin detección automática, la diarización solo distingue voces (Tema #6), nunca sabe cuál es
+cuál — o deja "Sin distinguir hablantes" si el trabajo no tiene diarización o prefiere no
+filtrar.
+
+Al confirmar: se filtra el raw a solo las líneas de ese hablante (o se usa completo, si no se
+distinguió), y ese texto se trata como la única fuente de verdad para el resumen. Si es
+largo, se parte en tramos (ver más abajo) — cada tramo se le pasa por separado a Claude Code
+invocado de forma scripteada/headless (`claude -p`, sin API key, misma autenticación que la
+sesión interactiva; ver `Ingesta y enrutamiento (Claude)` en [[Orquestador de
+transcripción]] para el detalle de flags), y los recopilados de cada tramo se concatenan.
+**No es un resumen comprimido**: la instrucción es recopilar, sin perder nombres propios,
+lugares, facciones, gremios, objetos, eventos ni decisiones — incluidas menciones breves o de
+paso — solo se limpia charla de mesa que no es parte de la ficción (reglas, tiradas, bromas
+fuera de personaje). Es lore crudo, pensado como insumo para un paso posterior que lo separe
+en entidades, no como un texto para "ponerse al día" rápido. El resultado se escribe en
+`## Resumen` de la nota de Partida correspondiente en `campaña/partidas/` — creándola si no
+existe, con `numero_de_sesion` calculado igual que el `id` de una tarea. El resto de secciones
+de la Partida (`## Entidades nuevas`, `## Entidades actualizadas`, `## Decisiones y cabos
+sueltos`) queda vacío: la detección/creación de entidades es el resto del [[Pipeline de
+ingesta y enrutamiento]], todavía sin implementar.
+
+**Por qué se parte en tramos**: con una transcripción larga (~35.000 caracteres, un caso
+real), el recopilado se saltaba menciones menores (un gremio nombrado al pasar, un
+comentario hecho durante un viaje) pese a la instrucción explícita de no comprimir — no por
+un límite técnico de contexto ni de tokens de salida (verificado, ninguno de los dos aplica a
+ese tamaño), sino porque el modelo sigue aplicando su propio criterio editorial sobre qué es
+"importante" cuando tiene que pesar mucho material de una sola vez. Recopilar tramos más
+chicos por separado (y concatenar) reduce esa tendencia, a costa de que el resultado final no
+tiene una continuidad narrativa perfecta entre tramos — para este pedido, capturar todos los
+nombres importa más que un relato sin costuras.
+
+La generación corre en background con Huey (mismo mecanismo que la transcripción de audio) —
+pero **el propio proyecto arranca el worker solo**, como parte de `runserver`: no hace falta
+correr `make huey` a mano en una terminal aparte. Se sigue eligiendo un mecanismo de cola
+separada (no un hilo suelto del proceso principal) porque da persistencia real: el estado
+"generando" sobrevive tanto a que se recargue la pestaña como a que la propia request nunca
+llegue a terminar de esperar.
+
+Mientras genera, se ve un visor en vivo real (no solo un log de fases): Claude Code streamea
+su respuesta, así que la fila muestra "Pensando… (~N tokens)" mientras razona —sin exponer el
+texto del razonamiento, Claude Code solo da un conteo estimado de tokens, no el contenido— y
+después el texto del recopilado apareciendo a medida que se escribe. Aparte queda un log de
+fases más grueso ("Filtrando transcripción de…", "Generando recopilado con Claude Code…",
+"Guardando en la nota de Partida…", "Listo — resumen guardado en…"), colapsado en un
+desplegable aparte. Si falla, el estado pasa a `Error`, el log queda visible con el motivo, y
+el botón vuelve a aparecer para reintentar.
+
+Al terminar, la fila muestra la ruta de la Partida generada y los tokens de entrada/salida y
+un costo estimado (equivalente, no una lectura real de cuánto queda de la suscripción — el
+CLI no expone ese medidor; el cálculo de tokens de entrada suma `input_tokens` +
+`cache_creation_input_tokens` + `cache_read_input_tokens`, porque el cacheo de prompts hace
+que el campo `input_tokens` solo, por sí solo, sea engañosamente chico). Un botón "Descartar y
+volver a generar" olvida la asociación del trabajo con esa Partida (sin borrar la nota del
+disco — nunca se borra contenido real, ver el incidente de la ronda 3) para poder generar de
+nuevo con otro hablante o simplemente reintentar.
+
+## Reintentar un trabajo que falla o queda colgado (Tema #8)
+
+Un trabajo en estado `Error` muestra, junto al mensaje de error, un botón "Reintentar
+transcripción" que reencola el mismo trabajo desde cero — reusando los mismos audios ya
+subidos (`UploadedAudio` no se toca), sin pedir que se vuelvan a subir. Reintentar limpia
+`progress`, `error_message` y `raw_path`, y borra del disco el raw parcial que haya dejado el
+intento fallido (a diferencia de una nota de Partida, es una salida intermedia descartable de
+un intento que nunca terminó, no contenido que un humano escribió — no cae bajo "nunca se
+borra contenido real").
+
+Un trabajo que queda en `En curso` sin avanzar no tiene detección automática de "colgado": se
+evaluó un umbral de tiempo sin que `progress` avance, pero sin un incidente real que lo
+calibre cualquier número sería arbitrario. En su lugar hay un botón manual "Marcar como
+fallido" que pasa el trabajo a `Error` (con un mensaje que dice que fue manual), dando lugar
+al mismo botón de reintentar — decisión de esta implementación, a criterio de quien la hizo.
+
+**Límite conocido**: marcar un trabajo como fallido solo cambia su estado en la base de datos.
+Si el hilo de Huey que lo estaba procesando sigue realmente bloqueado (p. ej. leyendo un audio
+desde un filesystem de red que no responde — el incidente real que originó esta pieza), ese
+hilo no se puede interrumpir desde acá: con `workers=1`, un trabajo reintentado se encola
+detrás del que sigue colgado y no arranca hasta que el proceso se reinicie o el hilo bloqueado
+eventualmente vuelva. Elegir un mecanismo para matar una tarea de Huey a mitad de ejecución
+queda fuera de esta pieza — ver el segmento "Fuera de alcance" de abajo.
+
 ## Fuera de alcance de esta pieza
 
 - Conversión de formato de audio antes de transcribir: faster-whisper decodifica varios
@@ -88,5 +173,13 @@ vacío, la subida y transcripción funcionan exactamente igual que antes de esta
   conversión aparte. No verificado contra todos los formatos posibles de grabación.
 - Subida robusta (reintentos, subida por partes) ante un corte de red a mitad de una subida de
   300+ MB: se acepta el riesgo para el prototipo, como la propia tarea dejó abierto.
-- Identificar cuál hablante es el máster — la diarización solo distingue voces, no sabe cuál
-  es cuál (ver `Pipeline de transcripción.md`).
+- Detección de entidades (Personajes, Lugares, Facciones, Objetos, Hilos) a partir de la
+  transcripción — el resto del [[Pipeline de ingesta y enrutamiento]], sin implementar todavía
+  (ver Tema #7).
+- Regenerar el resumen de un trabajo ya procesado, o recordar el hablante máster elegido para
+  los próximos trabajos del mismo proyecto.
+- Interrumpir de verdad un hilo de Huey bloqueado a mitad de ejecución (Tema #8): "Marcar como
+  fallido" libera la UI y la base de datos, pero no mata el hilo real si sigue colgado en una
+  operación bloqueante — ver el límite conocido en la sección de Tema #8 arriba.
+- Detección automática de "colgado" por umbral de tiempo sin avance de `progress` (Tema #8):
+  sin un incidente real que dé un número razonable, se dejó solo el botón manual.

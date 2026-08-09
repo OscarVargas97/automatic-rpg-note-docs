@@ -4,17 +4,21 @@
     "type": "split",
     "children": [
       {
-        "id": "156142382caf8849",
+        "id": "9332d1d2921535f3",
         "type": "tabs",
         "children": [
           {
-            "id": "9326c5b5a54ac12b",
+            "id": "9e002a5c45f2545d",
             "type": "leaf",
             "state": {
-              "type": "empty",
-              "state": {},
+              "type": "markdown",
+              "state": {
+                "file": "tareas/terminadas/Tema #2 — Base del proyecto Django.md",
+                "mode": "source",
+                "source": false
+              },
               "icon": "lucide-file",
-              "title": "Nueva pestaña"
+              "title": "Tema #2 — Base del proyecto Django"
             }
           }
         ]
@@ -184,10 +188,38 @@
       "bases:Crear nueva base": false
     }
   },
-  "active": "8731d295763fbc6f",
+  "active": "9e002a5c45f2545d",
   "lastOpenFiles": [
-    "vault",
-    "Nueva carpeta",
+    "tareas/Tema #8 — Reiniciar un trabajo de transcripción que falla o queda colgado.md",
+    "tareas/Tema #8 — Reiniciar un trabajo de transcripción que falla o queda colgado.md.tmp.1426.59df4b0dfe0e",
+    "tareas/terminadas/Tema #1 — Investigar implementación de transcripción con Whisper local.md",
+    "tareas/terminadas/Tema.md",
+    "tareas/terminadas/Tema #2 — Base del proyecto Django.md",
+    "tareas/terminadas/Tema #4 — Orquestador y subida de audios para transcripción.md",
+    "tareas/terminadas/Tema #5 — Investigar diarización de hablantes para distinguir voces distintas.md",
+    "tareas/Tema.md",
+    "tareas/terminadas/Tema #3 — Instalación de dependencias de transcripción en Django.md",
+    "Tema.md",
+    "documentacion-tecnica/Transcripción con Whisper local.md",
+    "documentacion-tecnica/Proyecto Django.md",
+    "documentacion-tecnica/Orquestador de transcripción.md",
+    "diseno-del-sistema/Pipeline de transcripción.md",
+    "diseno-del-sistema/Pipeline de ingesta y enrutamiento.md",
+    "diseno-del-sistema/Orquestador y subida de audios.md",
+    "diseno-del-sistema/Esquema del vault de campaña.md",
+    "diseno-del-sistema/Arquitectura del proyecto Django.md",
+    "tareas/terminadas/Tema #6 — Implementar diarización de hablantes en el pipeline de transcripción.md",
+    "tareas/terminadas/Tema #7 — Generar resumen de sesión a partir de la transcripción, filtrado por el hablante máster.md",
+    "tareas/Tema #7 — Generar resumen de sesión a partir de la transcripción, filtrado por el hablante máster.md.tmp.37478.0ee4dbb85faf",
+    "tareas/Tema #7 — Generar resumen de sesión a partir de la transcripción, filtrado por el hablante máster.md.tmp.37478.b6a1cf4f7ec2",
+    "documentacion-tecnica/Orquestador de transcripción.md.tmp.37478.a068336b6be4",
+    "documentacion-tecnica/Orquestador de transcripción.md.tmp.37478.208921b1a5e3",
+    "documentacion-tecnica/Orquestador de transcripción.md.tmp.37478.e9275b95a066",
+    "documentacion-tecnica/Orquestador de transcripción.md.tmp.37478.c2c210debbdf",
+    "documentacion-tecnica/Orquestador de transcripción.md.tmp.37478.e0dccc2a9b2f",
+    "documentacion-tecnica/Orquestador de transcripción.md.tmp.37478.cb8ac8756300",
+    "diseno-del-sistema/Pipeline de ingesta y enrutamiento.md.tmp.37478.d13e78d0ae2e",
+    "tareas/Tema #7 — Generar resumen de sesión a partir de la transcripción, filtrado por el hablante máster.md",
     "Bienvenido.md"
   ]
 }

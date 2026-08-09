@@ -123,8 +123,13 @@ sesión.
 
 Cuerpo:
 
-- `## Resumen` — uno o dos párrafos generados por Claude a partir de la transcripción. Lo
-  que un jugador que faltó a la sesión leería para ponerse al día.
+- `## Resumen` — recopilado generado por Claude a partir de lo dicho por el máster en la
+  transcripción (fuente de verdad, Tema #7). No es un resumen comprimido tipo "para ponerse
+  al día": conserva todos los nombres propios, lugares, facciones, objetos, eventos y
+  decisiones mencionados, sin perder detalle — es el insumo para los pasos 3-4 de
+  [[Pipeline de ingesta y enrutamiento]] (detección/creación de entidades), todavía sin
+  implementar. Solo se limpia charla de mesa que no es parte de la ficción (reglas, tiradas,
+  bromas fuera de personaje).
 - `## Entidades nuevas` — lista de wikilinks a lo que esta sesión creó, agrupado por key
   (Personajes / Lugares / Facciones / Objetos / Hilos).
 - `## Entidades actualizadas` — lista de wikilinks a lo que ya existía y cambió, con una

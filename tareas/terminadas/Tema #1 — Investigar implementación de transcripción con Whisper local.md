@@ -28,7 +28,7 @@ necesita instalado para que eso funcione en la máquina de quien corre la sesió
 `Pipeline de transcripción` y `Transcripción con Whisper local` describen: variante de
 Whisper elegida, modelo, requisitos de hardware/software, formato de audio de entrada y de
 texto de salida, y qué debe existir en la máquina para correr una transcripción —
-suficiente para que [[Tema #3 — Instalación de dependencias de transcripción en Django]] sepa
+suficiente para que [[tareas/terminadas/Tema #3 — Instalación de dependencias de transcripción en Django]] sepa
 exactamente qué automatizar.
 
 ## Decisión pendiente
