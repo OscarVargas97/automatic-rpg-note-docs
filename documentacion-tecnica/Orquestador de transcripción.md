@@ -19,7 +19,7 @@ ver `CLAUDE.md` sección 5, "Idioma del código".
 | Modelo | Campos | Nota |
 |---|---|---|
 | `CampaignProject` | `name`, `vault_path`, `created_at` | Al guardar, llama a `ensure_vault_structure()` — crea `raws/` y `campaña/{...}/` en `vault_path` si faltan, idempotente. |
-| `TranscriptionJob` | `project` (FK), `status` (`pending`/`in_progress`/`done`/`error`, mostrado como Pendiente/En curso/Listo/Error), `progress` (0-100), `speaker_count` (opcional, `null` = sin diarización), `raw_path`, `error_message`, `master_speaker` (Tema #7, opcional), `partida_path` (Tema #7, ruta de la Partida generada), `summary_input_tokens`, `summary_output_tokens`, `summary_cost_usd` (Tema #7, lo que reportó Claude Code para esa llamada — costo estimado equivalente, no una lectura real de cuánto queda de la suscripción), `summary_status` (`not_started`/`in_progress`/`done`/`error`, mostrado como Sin generar/Generando/Listo/Error — independiente de `status`, que sigue siendo el de la transcripción), `summary_log` (log de fases en texto plano, ver abajo), `summary_live_preview` (Tema #7 ronda 4, texto en vivo mientras se genera — se sobrescribe, no se acumula), `summary_error_message`, `created_at`, `updated_at` | Una fila por subida (uno o varios audios). `detect_speakers()` lee `raw_path` y devuelve las etiquetas de hablante encontradas (vacío si no hubo diarización). `append_summary_log(mensaje)` agrega una línea con timestamp a `summary_log` y guarda de inmediato. `discard_summary()` (ronda 4) resetea todos los campos de resumen a su estado inicial — nunca toca el archivo de la Partida en disco. `retry()` (Tema #8) resetea `status`/`progress`/`error_message`/`raw_path` para reencolar desde cero y borra del disco el raw parcial del intento fallido, si existía. `mark_as_failed(reason)` (Tema #8) pasa un trabajo `in_progress` a `error` con el motivo dado — escape manual para un trabajo colgado, sin detección automática. |
+| `TranscriptionJob` | `project` (FK), `status` (`pending`/`in_progress`/`done`/`error`, mostrado como Pendiente/En curso/Listo/Error), `progress` (0-100), `speaker_count` (opcional, `null` = sin diarización), `raw_path`, `error_message`, `master_speaker` (Tema #7, opcional), `partida_path` (Tema #7, ruta de la Partida generada), `summary_input_tokens`, `summary_output_tokens`, `summary_cost_usd` (Tema #7, lo que reportó Claude Code para esa llamada — costo estimado equivalente, no una lectura real de cuánto queda de la suscripción), `summary_status` (`not_started`/`in_progress`/`done`/`error`, mostrado como Sin generar/Generando/Listo/Error — independiente de `status`, que sigue siendo el de la transcripción), `summary_log` (log de fases en texto plano, ver abajo), `summary_live_preview` (Tema #7 ronda 4, texto en vivo mientras se genera — se sobrescribe, no se acumula), `summary_error_message`, `entities_status` (Tema #9, `not_started`/`in_progress`/`done`/`error`, mostrado como Sin procesar/Procesando/Listo/Error — independiente de `summary_status`), `entities_log` (Tema #9, log de fases, mismo formato que `summary_log`), `entities_error_message`, `created_at`, `updated_at` | Una fila por subida (uno o varios audios). `detect_speakers()` lee `raw_path` y devuelve las etiquetas de hablante encontradas (vacío si no hubo diarización). `append_summary_log(mensaje)`/`append_entities_log(mensaje)` agregan una línea con timestamp al log correspondiente y guardan de inmediato. `discard_summary()` (ronda 4; Tema #9 le agregó el reseteo de `entities_status`/`entities_log`/`entities_error_message`, porque quedaban apuntando a un `partida_path` que se acaba de vaciar) resetea todos los campos de resumen (y de entidades) a su estado inicial — nunca toca el archivo de la Partida en disco. `retry()` (Tema #8) resetea `status`/`progress`/`error_message`/`raw_path` para reencolar desde cero y borra del disco el raw parcial del intento fallido, si existía. `mark_as_failed(reason)` (Tema #8) pasa un trabajo `in_progress` a `error` con el motivo dado — escape manual para un trabajo colgado, sin detección automática. |
 | `UploadedAudio` | `job` (FK), `file` (FileField), `order` | `order` fija el orden de transcripción/unión de segmentos. |
 
 ## Vistas (`orchestrator/views.py`, `orchestrator/urls.py`)
@@ -35,7 +35,8 @@ ver `CLAUDE.md` sección 5, "Idioma del código".
 | `/jobs/<id>/retry/` | `job_retry` | Tema #8. Solo si `status == "error"` (si no, 400). Llama a `job.retry()` (limpia `progress`/`error_message`/`raw_path`, borra el raw parcial del disco si existía) y vuelve a llamar a `transcribe_job(job.pk)` — al estar decorada con `@db_task()`, la encola igual que en `job_create`. Reusa los `UploadedAudio` ya guardados, no pide subir nada de nuevo. |
 | `/jobs/<id>/mark-failed/` | `job_mark_failed` | Tema #8. Solo si `status == "in_progress"` (si no, 400). Llama a `job.mark_as_failed(...)` con un mensaje fijo indicando que fue manual — no hay detección automática de "colgado", ver el diseño de referencia para el porqué. Deja al trabajo en el mismo estado `error` que espera `job_retry`. |
 | `/jobs/<id>/generate-summary/` | `job_generate_summary` | Tema #7. Solo si el job está `Listo`, no tiene `partida_path` todavía, y `summary_status` no es ya `in_progress` (si no, 400 en cualquiera de los tres casos). Lee `master_speaker` del form (opcional), pone `summary_status = "in_progress"` (limpiando `summary_log`/`summary_live_preview`/`summary_error_message` de un intento anterior) y llama a `run_generate_summary(job.pk, master_speaker)` — como es un `@db_task()` de Huey, llamarla la encola en vez de ejecutarla en el proceso de la request (mismo patrón que `transcribe_job`). Devuelve el fragmento `_job_row.html` ya con `summary_status = "in_progress"`. |
-| `/jobs/<id>/discard-summary/` | `job_discard_summary` | Tema #7 ronda 4. Rechaza (400) si `summary_status == "in_progress"` — no hay forma de cancelar el hilo que está corriendo. En cualquier otro caso llama a `job.discard_summary()` y devuelve el fragmento actualizado, que vuelve a mostrar el form de generar. |
+| `/jobs/<id>/discard-summary/` | `job_discard_summary` | Tema #7 ronda 4. Rechaza (400) si `summary_status == "in_progress"` o si `entities_status == "in_progress"` (Tema #9: evita descartar el resumen mientras el procesamiento de entidades todavía lo está leyendo) — no hay forma de cancelar el hilo que está corriendo. En cualquier otro caso llama a `job.discard_summary()` y devuelve el fragmento actualizado, que vuelve a mostrar el form de generar. |
+| `/jobs/<id>/process-entities/` | `job_process_entities` | Tema #9. Solo si el job tiene `partida_path` y `entities_status` no es ya `in_progress` ni `done` (si no, 400) — a diferencia del resumen, reprocesar no está permitido en absoluto una vez que terminó, ni siquiera vía un botón de "descartar" (ver [[Pipeline de ingesta y enrutamiento]], "Qué queda fuera"). Limpia `entities_log`/`entities_error_message`, pone `entities_status = "in_progress"` y llama a `process_entities(job.pk)` — al estar decorada con `@db_task()`, la encola igual que las otras tareas de Huey. |
 
 ## Transcripción en background (`orchestrator/tasks.py`)
 
@@ -252,7 +253,12 @@ recargar la página, porque viene del job persistido, no de una respuesta htmx e
 Partida generada, los tokens de entrada/salida y el costo estimado si Claude Code los
 reportó, y un botón "Descartar y volver a generar" (`hx-confirm` de htmx en vez de
 `onsubmit`/`confirm()` porque el form ya usa `hx-post`) que llama a
-`job_discard_summary`),
+`job_discard_summary`. Debajo de eso, Tema #9: si `entities_status` es `in_progress` o
+`done`, un log de fases (mismo patrón `<details>` que el del resumen, sin visor en vivo — la
+salida de `process_entities` es un JSON, no prosa que valga la pena mostrar streameada); en
+cualquier otro caso (`not_started`/`error`), el botón "Procesar entidades" que llama a
+`job_process_entities`, con el mensaje de `entities_error_message` debajo si el intento
+anterior falló),
 `_folder_browser.html` (explorador de carpetas, ver tabla de vistas arriba). Los
 identificadores del template (nombres de variable, `id`, atributos `name` de
 los campos del form) están en inglés; el texto que el usuario lee (labels, botones,
@@ -341,6 +347,29 @@ vacío y el fragmento resultante ya muestra el botón "Reintentar transcripción
 un trabajo que no está `in_progress`, sin tocar su estado. No probado: el escenario real que
 originó la tarea (un hilo de Huey genuinamente bloqueado en I/O) — ver el límite conocido en
 el diseño de referencia.
+
+**Procesar entidades desde el resumen de una partida (Tema #9)**: probado con `core.ingestion`
+aislado (`subprocess.run` mockeado con la forma real de `claude -p --output-format json`),
+`orchestrator.entities` (creación de nota nueva por tipo, actualización con merge de listas
+por unión y con campos `null` que no pisan un valor ya guardado, decisión nuevo-vs-existente
+por filesystem) y `orchestrator.partida` (`read_resumen_section`, `update_partida_entities`
+agrupando por key). La vista `job_process_entities` se probó con `process_entities` mockeado
+— encola con los argumentos correctos y rechaza (400) sin `partida_path`, con
+`entities_status` ya `in_progress`, o ya `done`. `process_entities` (task de Huey, corrido
+con `.call_local()`) se probó con `core.ingestion.run_ingestion` mockeado: crea las notas,
+llena `## Entidades nuevas`/`## Entidades actualizadas` de la Partida, loguea las menciones
+ambiguas, y marca error (sin tocar el vault) si `run_ingestion` falla o si la Partida no tiene
+sección `## Resumen`.
+
+**Verificado con una llamada real a Claude Code** (`claude -p --output-format json`, sin
+streaming): contra un resumen ficticio de prueba, en un `runserver` real con el consumer de
+Huey auto-arrancado — clasificó correctamente 5 entidades (Personaje, Lugar, Facción, Objeto,
+Hilo narrativo) con sus campos y una descripción coherente con el texto, descartó
+correctamente una mención de paso ("un guardia sin nombre") sin crearle nota, y las secciones
+de la Partida quedaron agrupadas por key como se esperaba. Límite observado en esa misma
+corrida real, no simulado: Claude no siempre cruza referencias entre entidades del mismo lote
+(el Personaje creado no quedó enlazado a la Facción creada en la misma corrida, aunque el
+texto los relaciona) — ver "Qué queda fuera" en el diseño de referencia.
 
 **Todavía sin verificar**: una llamada real con más de un tramo (`chunk_transcript` produciendo
 más de uno, no solo mockeado) para confirmar en la práctica que sí evita saltarse menciones
